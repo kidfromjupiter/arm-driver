@@ -1,5 +1,6 @@
 #pragma once
 
+#include "controller_device.h"
 #include "openvr_driver.h"
 
 class DeviceProvider : public vr::IServerTrackedDeviceProvider {
@@ -12,4 +13,7 @@ class DeviceProvider : public vr::IServerTrackedDeviceProvider {
         bool ShouldBlockStandbyMode() override;
         void EnterStandby() override;
         void LeaveStandby() override;
+private:
+	std::unique_ptr<ArmControllerDeviceDriver> left_controller_device_;
+	std::unique_ptr<ArmControllerDeviceDriver> right_controller_device_;
 };

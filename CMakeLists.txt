@@ -67,7 +67,8 @@ add_library(${DRIVER_NAME} SHARED
         src/controller_device.cpp
         )
 
-target_link_libraries(${DRIVER_NAME} PRIVATE ${OPENVR_LIBRARIES})
+add_subdirectory(utils)
+target_link_libraries(${DRIVER_NAME} PRIVATE ${OPENVR_LIBRARIES} util_driverlog)
 target_include_directories(${DRIVER_NAME} PRIVATE ${OPENVR_INCLUDE_DIR})
 
 # Copy driver assets to output folder
