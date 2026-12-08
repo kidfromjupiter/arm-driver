@@ -31,7 +31,7 @@ vr::EVRInitError DeviceProvider::Init(vr::IVRDriverContext* pDriverContext) {
   // TrackedDeviceAdded returning true means we have had our device added to
   // SteamVR.
   if (!vr::VRServerDriverHost()->TrackedDeviceAdded(
-          left_controller_device_->MyGetSerialNumber().c_str(),
+          left_controller_device_->GetSerialNumber().c_str(),
           vr::TrackedDeviceClass_Controller,
           left_controller_device_.get())) {
     DriverLog("Failed to create left controller device!");
@@ -44,7 +44,7 @@ vr::EVRInitError DeviceProvider::Init(vr::IVRDriverContext* pDriverContext) {
   // TrackedDeviceAdded returning true means we have had our device added to
   // SteamVR.
   if (!vr::VRServerDriverHost()->TrackedDeviceAdded(
-          right_controller_device_->MyGetSerialNumber().c_str(),
+          right_controller_device_->GetSerialNumber().c_str(),
           vr::TrackedDeviceClass_Controller,
           right_controller_device_.get())) {
     DriverLog("Failed to create right controller device!");
@@ -77,27 +77,6 @@ bool DeviceProvider::ShouldBlockStandbyMode() { return false; }
 // applications
 //-----------------------------------------------------------------------------
 void DeviceProvider::RunFrame() {
-  // call our devices to run a frame
-  if (left_controller_device_ != nullptr) {
-    left_controller_device_->MyRunFrame();
-  }
-
-  if (right_controller_device_ != nullptr) {
-    right_controller_device_->MyRunFrame();
-  }
-
-  // Now, process events that were submitted for this frame.
-  vr::VREvent_t vrevent{};
-  while (vr::VRServerDriverHost()->PollNextEvent(&vrevent,
-                                                 sizeof(vr::VREvent_t))) {
-    if (left_controller_device_ != nullptr) {
-      left_controller_device_->MyProcessEvent(vrevent);
-    }
-
-    if (right_controller_device_ != nullptr) {
-      right_controller_device_->MyProcessEvent(vrevent);
-    }
-  }
 }
 
 //-----------------------------------------------------------------------------
