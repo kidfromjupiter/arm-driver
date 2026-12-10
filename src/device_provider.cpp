@@ -103,4 +103,5 @@ void DeviceProvider::Cleanup() {
   // Our controller devices will have already deactivated. Let's now destroy
   // them.
   right_controller_device_ = nullptr;
+  
 }
