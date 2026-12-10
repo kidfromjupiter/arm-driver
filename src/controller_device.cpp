@@ -10,8 +10,8 @@
 static const char *arm_controller_main_settings_section = "driver_armcontroller";
 
 // Individual right/left hand settings sections
-static const char *arm_controller_right_settings_section = "driver_armcontroller_right_controller";
-static const char *arm_controller_left_settings_section = "driver_armcontroller_left_controller";
+static const char *arm_controller_right_settings_section = "driver_armcontroller_right_controller_offset";
+static const char *arm_controller_left_settings_section = "driver_armcontroller_left_controller_offset";
 
 ArmControllerDeviceDriver::ArmControllerDeviceDriver(
     vr::ETrackedControllerRole role) {

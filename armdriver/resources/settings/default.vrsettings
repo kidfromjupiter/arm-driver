@@ -3,18 +3,14 @@
       "enable" : true,
       "mycontroller_model_number" : "MyControllerModelNumber 1"
    },
-  "driver_armcontroller_right_controller" :{
-      "offset" : {
-          "x": 0,
-          "y": 0,
-          "z": 0
-      }
+  "driver_armcontroller_right_controller_offset" :{
+      "x": 0,
+      "y": 0,
+      "z": 0
   },
-  "driver_armcontroller_left_controller" :{
-      "offset" : {
-          "x": 0,
-          "y": 0,
-          "z": 0
-      }
+  "driver_armcontroller_left_controller_offset" :{
+      "x": 0,
+      "y": 0,
+      "z": 0
   }
 }
