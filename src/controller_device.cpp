@@ -4,6 +4,9 @@
 
 #include "openvr_driver.h"
 
+#include <chrono>
+
+
 ArmControllerDeviceDriver::ArmControllerDeviceDriver(
     vr::ETrackedControllerRole role) {
   is_active_ = false;
@@ -75,12 +78,35 @@ vr::DriverPose_t ArmControllerDeviceDriver::GetPose()
 	pose.qDriverFromHeadRotation.w = 1.f;
   pose.qRotation.w = 1.f;
 
+
+  pose.vecPosition[0] = -0.2;
+  pose.vecPosition[1] = 1.0;
+  pose.vecPosition[2] = 0.5;
+
+  pose.poseIsValid = true;
+  pose.deviceIsConnected = true;
+  pose.result = vr::TrackingResult_Running_OK;
+
+
+
+
   return pose;
 
 }
 
 
+void ArmControllerDeviceDriver::PoseUpdateThread()
+{
+	while ( is_active_ )
+	{
+		// Inform the vrserver that our tracked device's pose has updated, giving it the pose returned by our GetPose().
+		vr::VRServerDriverHost()->TrackedDevicePoseUpdated( controller_index_, GetPose(), sizeof( vr::DriverPose_t ) );
 
+		// Update our pose every five milliseconds.
+		// In reality, you should update the pose whenever you have new data from your device.
+		std::this_thread::sleep_for( std::chrono::milliseconds( 5 ) );
+	}
+}
 
 
 
