@@ -6,6 +6,12 @@
 
 #include <chrono>
 
+// ie "<my_driver>_<section>" to avoid collisions
+static const char *arm_controller_main_settings_section = "driver_armcontroller";
+
+// Individual right/left hand settings sections
+static const char *arm_controller_right_settings_section = "driver_armcontroller_right_controller";
+static const char *arm_controller_left_settings_section = "driver_armcontroller_left_controller";
 
 ArmControllerDeviceDriver::ArmControllerDeviceDriver(
     vr::ETrackedControllerRole role) {
@@ -13,9 +19,15 @@ ArmControllerDeviceDriver::ArmControllerDeviceDriver(
   controller_role_ = role;
   if (role == vr::TrackedControllerRole_LeftHand) {
     controller_serial_number_ = std::string("S0");
+    offset.x = vr::VRSettings()->GetFloat(arm_controller_left_settings_section, "x");
+    offset.y = vr::VRSettings()->GetFloat(arm_controller_left_settings_section, "y");
+    offset.z = vr::VRSettings()->GetFloat(arm_controller_left_settings_section, "z");
     
   }else{
     controller_serial_number_ = std::string("S1");
+    offset.x = vr::VRSettings()->GetFloat(arm_controller_right_settings_section, "x");
+    offset.y = vr::VRSettings()->GetFloat(arm_controller_right_settings_section, "y");
+    offset.z = vr::VRSettings()->GetFloat(arm_controller_right_settings_section, "z");
   }
   
   controller_model_number_ = std::string("M0");

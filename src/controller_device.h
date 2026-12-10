@@ -14,6 +14,14 @@ enum MyComponent {
   MyComponent_MAX
 };
 
+// to store shoulder offsets. These will be populated from the vrsettings on launch
+typedef struct {
+  float x;
+  float y;
+  float z;
+
+} offsets_t;
+
 //-----------------------------------------------------------------------------
 // Purpose: Represents a single tracked device in the system.
 // What this device actually is (controller, hmd) depends on the
@@ -53,4 +61,6 @@ class ArmControllerDeviceDriver : public vr::ITrackedDeviceServerDriver {
 
   std::atomic<bool> is_active_;
   std::thread pose_update_thread_;
+  offsets_t offset;
+
 };
