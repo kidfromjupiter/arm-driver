@@ -1,0 +1,6 @@
+{
+   "armdriver" : {
+      "enable" : true,
+      "mycontroller_model_number" : "MyControllerModelNumber 1"
+   }
+}

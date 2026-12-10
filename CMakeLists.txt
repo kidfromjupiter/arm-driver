@@ -67,6 +67,15 @@ add_library(${DRIVER_NAME} SHARED
         src/controller_device.cpp
         )
 
+set(DRIVER_OUTPUT_DIR
+    "${CMAKE_CURRENT_BINARY_DIR}/${TARGET_NAME}/bin/${ARCH_TARGET}")
+
+set_target_properties(${DRIVER_NAME} PROPERTIES
+    PREFIX ""
+    LIBRARY_OUTPUT_DIRECTORY "$<1:${DRIVER_OUTPUT_DIR}>"
+    RUNTIME_OUTPUT_DIRECTORY "$<1:${DRIVER_OUTPUT_DIR}>"
+)
+
 add_subdirectory(utils)
 target_link_libraries(${DRIVER_NAME} PRIVATE ${OPENVR_LIBRARIES} util_driverlog)
 target_include_directories(${DRIVER_NAME} PRIVATE ${OPENVR_INCLUDE_DIR})
