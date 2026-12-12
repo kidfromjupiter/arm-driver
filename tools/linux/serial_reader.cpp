@@ -2,6 +2,7 @@
 #include <fcntl.h>
 #include <unistd.h>
 
+#include <cassert>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
@@ -29,8 +30,8 @@ typedef struct {
 #define MAGIC 0x12, 0xAB, 0xCD, 0xEF
 
 int main() {
-  int fd = open("/dev/pts/4", O_RDONLY | O_NOCTTY);
-  if (fd == -1) {
+  FILE* fd = fopen("/dev/pts/4", "rb");
+  if (!fd) {
     printf("Couldn't open port");
     return 0;
   }
@@ -44,7 +45,8 @@ int main() {
 
     while (!found) {
       while (received < sizeof(buf)) {
-        ssize_t n = read(fd, buf + received, sizeof buf - received);
+        ssize_t n =
+            fread(buf + received, sizeof(uint8_t), sizeof(buf) - received, fd);
         if (n < 0) {
           if (errno == EINTR) continue;
           perror("read");
@@ -54,7 +56,7 @@ int main() {
         received += (size_t)n;
       }
 
-      if (received != sizeof(buf)) break;
+      assert(received == sizeof(buf));
 
       uint8_t magic[4] = {MAGIC};
       if (memcmp(buf, magic, sizeof(buf)) == 0) {
@@ -70,8 +72,8 @@ int main() {
     memcpy(packet.magic, buf, sizeof(buf));
 
     while (received < sizeof packet) {
-      ssize_t n = read(fd, (unsigned char*)&packet + received,
-                       sizeof packet - received);
+      ssize_t n = fread((unsigned char*)&packet + received, sizeof(uint8_t),
+                        sizeof(packet) - received, fd);
 
       if (n < 0) {
         if (errno == EINTR) continue;
