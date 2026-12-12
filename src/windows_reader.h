@@ -10,8 +10,7 @@
 
 class WindowsSerialReader final : public BaseReader {
  public:
-  WindowsSerialReader(vr::ETrackedControllerRole role, const char* path)
-      : BaseReader(role) {
+  WindowsSerialReader(const char* path) : BaseReader() {
     HANDLE hSerial;
     hSerial = CreateFile("COM9", GENERIC_READ, 0, 0, OPEN_EXISTING,
                          FILE_ATTRIBUTE_NORMAL, 0);
@@ -82,3 +81,7 @@ class WindowsSerialReader final : public BaseReader {
     }
   }
 };
+
+inline std::unique_ptr<BaseReader> BaseReader::create(const char* path) {
+  return std::make_unique<WindowsSerialReader>(path);
+}

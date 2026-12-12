@@ -47,9 +47,6 @@ vr::EVRInitError ArmControllerDeviceDriver::Activate( uint32_t unObjectId )
   
   vr::VRDriverInput()->CreateBooleanComponent(container, "/input/a/click", &input_handles_[button]);
 
-  pose_update_thread_ = std::thread(&ArmControllerDeviceDriver::PoseUpdateThread, this);
-
-
   return vr::VRInitError_None;
 }
 
@@ -72,9 +69,6 @@ void ArmControllerDeviceDriver::EnterStandby()
 
 void ArmControllerDeviceDriver::Deactivate()
 {
-  if (is_active_.exchange(false) && pose_update_thread_.joinable()) {
-     pose_update_thread_.join(); 
-  }
   controller_index_ = vr::k_unTrackedDeviceIndexInvalid;
   
 }
@@ -101,16 +95,11 @@ vr::DriverPose_t ArmControllerDeviceDriver::GetPose()
 }
 
 
-void ArmControllerDeviceDriver::PoseUpdateThread()
+void ArmControllerDeviceDriver::PoseUpdateCallback(const vr::DriverPose_t & newPose, uint32_t unPoseStructSize )
 {
 	while ( is_active_ )
 	{
-		// Inform the vrserver that our tracked device's pose has updated, giving it the pose returned by our GetPose().
-		vr::VRServerDriverHost()->TrackedDevicePoseUpdated( controller_index_, GetPose(), sizeof( vr::DriverPose_t ) );
-
-		// Update our pose every five milliseconds.
-		// In reality, you should update the pose whenever you have new data from your device.
-		std::this_thread::sleep_for( std::chrono::milliseconds( 5 ) );
+		vr::VRServerDriverHost()->TrackedDevicePoseUpdated( controller_index_, newPose, unPoseStructSize);
 	}
 }
 

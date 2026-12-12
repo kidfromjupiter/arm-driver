@@ -68,6 +68,16 @@ add_library(${DRIVER_NAME} SHARED
         src/reader.h
         )
 
+if(WIN32)
+target_sources(${DRIVER_NAME} PRIVATE
+  src/windows_reader.h
+)
+else()
+target_sources(${DRIVER_NAME} PRIVATE
+  src/linux_reader.h
+)
+endif()
+
 set(DRIVER_OUTPUT_DIR
     "${CMAKE_CURRENT_BINARY_DIR}/${TARGET_NAME}/bin/${ARCH_TARGET}")
 

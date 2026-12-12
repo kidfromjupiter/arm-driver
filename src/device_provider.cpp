@@ -1,8 +1,12 @@
 #include "device_provider.h"
+
+#include <cstdint>
+
 #include "controller_device.h"
 #include "driverlog.h"
 
-
+static const char* arm_controller_main_settings_section =
+    "driver_armcontroller";
 //-----------------------------------------------------------------------------
 // Purpose: This is called by vrserver after it receives a pointer back from
 // HmdDriverFactory. You should do your resources allocations here (**not** in
@@ -22,6 +26,19 @@ vr::EVRInitError DeviceProvider::Init(vr::IVRDriverContext* pDriverContext) {
   right_controller_device_ = std::make_unique<ArmControllerDeviceDriver>(
       vr::TrackedControllerRole_RightHand);
 
+  char serial[1024];
+  vr::VRSettings()->GetString(arm_controller_main_settings_section, "serial",
+                              serial, sizeof(serial));
+  reader_ = BaseReader::create(serial);
+  pose_update_thread_ = std::thread([this]() {
+    reader_->Read(
+        [this](const vr::DriverPose_t& pose, uint32_t size) {
+          right_controller_device_->PoseUpdateCallback(pose, size);
+        },
+        [this](const vr::DriverPose_t& pose, uint32_t size) {
+          left_controller_device_->PoseUpdateCallback(pose, size);
+        });
+  });
   // Now we need to tell vrserver about our controllers.
   // The first argument is the serial number of the device, which must be unique
   // across all devices. We get it from our driver settings when we instantiate,
@@ -32,8 +49,7 @@ vr::EVRInitError DeviceProvider::Init(vr::IVRDriverContext* pDriverContext) {
   // SteamVR.
   if (!vr::VRServerDriverHost()->TrackedDeviceAdded(
           left_controller_device_->GetSerialNumber().c_str(),
-          vr::TrackedDeviceClass_Controller,
-          left_controller_device_.get())) {
+          vr::TrackedDeviceClass_Controller, left_controller_device_.get())) {
     DriverLog("Failed to create left controller device!");
     // We failed? Return early.
     return vr::VRInitError_Driver_Unknown;
@@ -45,8 +61,7 @@ vr::EVRInitError DeviceProvider::Init(vr::IVRDriverContext* pDriverContext) {
   // SteamVR.
   if (!vr::VRServerDriverHost()->TrackedDeviceAdded(
           right_controller_device_->GetSerialNumber().c_str(),
-          vr::TrackedDeviceClass_Controller,
-          right_controller_device_.get())) {
+          vr::TrackedDeviceClass_Controller, right_controller_device_.get())) {
     DriverLog("Failed to create right controller device!");
     // We failed? Return early.
     return vr::VRInitError_Driver_Unknown;
@@ -76,8 +91,7 @@ bool DeviceProvider::ShouldBlockStandbyMode() { return false; }
 // inexpensive. A good thing to do here is poll for events from the runtime or
 // applications
 //-----------------------------------------------------------------------------
-void DeviceProvider::RunFrame() {
-}
+void DeviceProvider::RunFrame() {}
 
 //-----------------------------------------------------------------------------
 // Purpose: This function is called when the system enters a period of
@@ -102,7 +116,9 @@ void DeviceProvider::LeaveStandby() {}
 void DeviceProvider::Cleanup() {
   // Our controller devices will have already deactivated. Let's now destroy
   // them.
+  if (pose_update_thread_.joinable()) {
+    pose_update_thread_.join();
+  }
   right_controller_device_ = nullptr;
   left_controller_device_ = nullptr;
-  
 }

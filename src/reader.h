@@ -11,12 +11,12 @@
 class BaseReader {
  public:
   // Should be used to setup the serial port with the necessary paths
-  BaseReader(vr::ETrackedControllerRole role)
-      : role(role) {
+  BaseReader() {};
 
-        };
-  void Read(const std::function<void(uint32_t, const vr::DriverPose_t&,
-                                     uint32_t)>& pose_update_cb) {
+  void Read(const std::function<void(const vr::DriverPose_t&,
+                                     uint32_t)>& right_pose_update_cb,
+            const std::function<void(const vr::DriverPose_t&,
+                                     uint32_t)>& left_pose_update_cb) {
     while (true) {
       usb_wire_format_t packet;
       size_t received = 0;
@@ -68,12 +68,14 @@ class BaseReader {
       }
 
       if (received == sizeof packet) {
+        // process and call correct callback here
         printf("%i\n", packet.packet.sequence_number);
       }
     }
   };
 
-  FILE *fd;
- private:
-  vr::ETrackedControllerRole role;
+  // factory pattern
+  static std::unique_ptr<BaseReader> create(const char* path);
+
+  FILE* fd;
 };

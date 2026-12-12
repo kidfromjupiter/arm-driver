@@ -1,6 +1,7 @@
 {
    "driver_armcontroller" : {
       "enable" : true,
+      "serial" : "/dev/ttyACM0",
       "mycontroller_model_number" : "MyControllerModelNumber 1"
    },
   "driver_armcontroller_right_controller_offset" :{

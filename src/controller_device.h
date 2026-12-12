@@ -9,12 +9,10 @@
 
 #include "openvr_driver.h"
 
-enum MyComponent {
-  button,
-  MyComponent_MAX
-};
+enum MyComponent { button, MyComponent_MAX };
 
-// to store shoulder offsets. These will be populated from the vrsettings on launch
+// to store shoulder offsets. These will be populated from the vrsettings on
+// launch
 typedef struct {
   float x;
   float y;
@@ -47,7 +45,8 @@ class ArmControllerDeviceDriver : public vr::ITrackedDeviceServerDriver {
   // ----- Functions we declare ourselves below -----
   const std::string& GetSerialNumber();
 
-  void PoseUpdateThread();
+  void PoseUpdateCallback(const vr::DriverPose_t& newPose,
+                          uint32_t unPoseStructSize);
 
  private:
   std::atomic<vr::TrackedDeviceIndex_t> controller_index_;
@@ -60,7 +59,5 @@ class ArmControllerDeviceDriver : public vr::ITrackedDeviceServerDriver {
   std::array<vr::VRInputComponentHandle_t, MyComponent_MAX> input_handles_;
 
   std::atomic<bool> is_active_;
-  std::thread pose_update_thread_;
   offsets_t offset;
-
 };
