@@ -65,6 +65,7 @@ add_library(${DRIVER_NAME} SHARED
         src/device_provider.cpp
         src/controller_device.h
         src/controller_device.cpp
+        src/reader.h
         )
 
 set(DRIVER_OUTPUT_DIR
