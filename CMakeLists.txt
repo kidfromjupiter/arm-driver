@@ -80,6 +80,19 @@ add_subdirectory(utils)
 target_link_libraries(${DRIVER_NAME} PRIVATE ${OPENVR_LIBRARIES} util_driverlog)
 target_include_directories(${DRIVER_NAME} PRIVATE ${OPENVR_INCLUDE_DIR})
 
+add_executable(serial_writer)
+add_executable(serial_reader)
+
+target_sources(serial_writer
+  PRIVATE
+   tools/linux/serial_writer.cpp
+)
+
+target_sources(serial_reader
+  PRIVATE
+   tools/linux/serial_reader.cpp
+)
+
 # Copy driver assets to output folder
 add_custom_command(
         TARGET ${DRIVER_NAME}

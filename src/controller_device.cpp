@@ -70,9 +70,6 @@ void ArmControllerDeviceDriver::EnterStandby()
 
 }
 
-
-
-
 void ArmControllerDeviceDriver::Deactivate()
 {
   if (is_active_.exchange(false) && pose_update_thread_.joinable()) {
@@ -98,9 +95,6 @@ vr::DriverPose_t ArmControllerDeviceDriver::GetPose()
   pose.poseIsValid = true;
   pose.deviceIsConnected = true;
   pose.result = vr::TrackingResult_Running_OK;
-
-
-
 
   return pose;
 
