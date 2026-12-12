@@ -73,7 +73,7 @@ class BaseReader {
     }
   };
 
+  FILE *fd;
  private:
   vr::ETrackedControllerRole role;
-  FILE *fd;
 };
