@@ -11,8 +11,8 @@
 class BaseReader {
  public:
   // Should be used to setup the serial port with the necessary paths
-  BaseReader(vr::ETrackedControllerRole role, const char* path)
-      : role(role), path(path) {
+  BaseReader(vr::ETrackedControllerRole role)
+      : role(role) {
 
         };
   void Read(const std::function<void(uint32_t, const vr::DriverPose_t&,
@@ -75,5 +75,5 @@ class BaseReader {
 
  private:
   vr::ETrackedControllerRole role;
-  const char* path;
+  FILE *fd;
 };
