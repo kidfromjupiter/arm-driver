@@ -11,7 +11,7 @@ class LinuxSerialReader final : public BaseReader {
  public:
   LinuxSerialReader(const char* path) : BaseReader() {
     struct termios settings;
-    fd = fopen("/dev/pts/4", "rb");
+    fd = fopen("/dev/ttyACM0", "rb");
 
     if (!fd || tcgetattr(fileno(fd), &settings)) {
       perror("Couldn't open port");
@@ -19,7 +19,9 @@ class LinuxSerialReader final : public BaseReader {
     }
 
     cfmakeraw(&settings);
-    cfsetibaud(&settings, B115200);
+    // Set the input and output baud rates to 115200 in the serial port settings.
+    cfsetispeed(&settings, B115200);
+    cfsetospeed(&settings, B115200);
 
     if (tcsetattr(fileno(fd), TCSANOW, &settings) == -1) {
       perror("Couldn't set baud rate settings");

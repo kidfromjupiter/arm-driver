@@ -1,1 +1,3 @@
 build
+tools/serial_test.cpp
+build-linux/
