@@ -7,9 +7,9 @@
 
 #include "reader.h"
 
-class LinuxSerialReader final : public BaseReader {
+class LinuxReader final : public BaseReader {
  public:
-  LinuxSerialReader(const char* path) : BaseReader() {
+  LinuxReader(const char* path) : BaseReader() {
     struct termios settings;
     fd = fopen("/dev/ttyACM0", "rb");
 
@@ -19,7 +19,7 @@ class LinuxSerialReader final : public BaseReader {
     }
 
     cfmakeraw(&settings);
-    // Set the input and output baud rates to 115200 in the serial port settings.
+    // Set the input and output baud rates to 115200 in the  port settings.
     cfsetispeed(&settings, B115200);
     cfsetospeed(&settings, B115200);
 
@@ -28,9 +28,9 @@ class LinuxSerialReader final : public BaseReader {
       return;
     }
   }
-  ~LinuxSerialReader() { fclose(fd); }
+  ~LinuxReader() { fclose(fd); }
 };
 
 inline std::unique_ptr<BaseReader> BaseReader::create(const char* path) {
-  return std::make_unique<LinuxSerialReader>(path);
+  return std::make_unique<LinuxReader>(path);
 }
