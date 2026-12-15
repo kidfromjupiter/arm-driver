@@ -1,11 +1,10 @@
 import socket
-import serial
-import serial.threaded
 import sys
 import struct
 import numpy as np
 import queue
 import time
+from reader import Reader
 
 from constants import usb_wire_format, SERIAL_PATH, SOCK_PATH
 
@@ -13,32 +12,13 @@ import matplotlib.pyplot as plt
 from matplotlib.animation import FuncAnimation
 from scipy.spatial.transform import Rotation as R
 
-samples = queue.SimpleQueue()
-
-
-class SerialReceiver(serial.threaded.Packetizer):
-    def __init__(self):
-        self.socket = None
-        self.TERMINATOR = b"\x12\xab\xcd\xef"
-        super().__init__()
-
-    def __call__(self):
-        return self
-
-    def handle_packet(self, packet):
-        fmt = "<4BI21f?3x"
-        if len(packet) == struct.calcsize(fmt):
-            x = usb_wire_format.from_buffer_copy(packet)
-            samples.put(x)
-
 
 if __name__ == "__main__":
     # Read data from serial
-    ser = serial.serial_for_url(SERIAL_PATH, do_not_open=True)
-    ser.baudrate = 115200
-    ser.bytesize = 8
-    ser.parity = serial.PARITY_NONE
-    ser.stopbits = serial.STOPBITS_ONE
+    reader = Reader(
+        sim=True,
+        sim_path="/home/lasan/Dev/beattest/test_data/straight_down.txt",
+    )
 
     def rotate_vector(vector, rotation_matrix):
         return np.dot(rotation_matrix, vector)
@@ -72,7 +52,7 @@ if __name__ == "__main__":
         newest = None
         while True:
             try:
-                newest = samples.get_nowait()
+                newest = reader.q.get_nowait()
             except queue.Empty:
                 break
 
@@ -102,14 +82,11 @@ if __name__ == "__main__":
     ax.set_zlabel("z")
 
     try:
-        ser.open()
-        receiver = SerialReceiver()
-        worker = serial.threaded.ReaderThread(ser, receiver)
-        worker.start()
+        reader.activate()
 
         time.sleep(1)
         plt.show()
-        worker.join()
+        reader.join()
     except serial.SerialException as e:
         sys.stderr.write("Could not open serial port {}: {}\n".format(ser.name, e))
         sys.exit(1)
