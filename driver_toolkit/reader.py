@@ -1,7 +1,8 @@
 import ctypes as ct
 import queue
-import threading
 import time
+import threading
+
 import serial
 import serial.threaded
 
@@ -51,7 +52,7 @@ class Reader:
         serial_callback(packet, self.q)
 
     def _read_file(self):
-        frame_size = PACKET_SIZE
+        frame_size = PACKET_SIZE + (len(MAGIC) if self.file_has_magic else 0)
 
         try:
             with open(self.sim_path, "rb") as source:
@@ -67,7 +68,6 @@ class Reader:
                     time.sleep(0.02)
                     self._enqueue_packet(frame)
         except (OSError, ValueError) as error:
-            print("got error", error)
             self._sim_error = error
 
     def activate(self):

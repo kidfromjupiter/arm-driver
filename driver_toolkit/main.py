@@ -1,4 +1,5 @@
 import socket
+import serial
 import sys
 import struct
 import numpy as np
@@ -18,6 +19,7 @@ if __name__ == "__main__":
     reader = Reader(
         sim=True,
         sim_path="/home/lasan/Dev/beattest/test_data/straight_down.txt",
+        file_has_magic=True,
     )
 
     def rotate_vector(vector, rotation_matrix):
@@ -48,7 +50,7 @@ if __name__ == "__main__":
         (line,) = ax.plot([], [], [], linewidth=2)
         lines.append(line)
 
-    def update(frame):
+    def update(_frame):
         newest = None
         while True:
             try:
@@ -57,7 +59,7 @@ if __name__ == "__main__":
                 break
 
         if newest is None:
-            return
+            return lines
 
         for i, line in enumerate(lines):
             if i >= newest.packet.sensor_count:
@@ -65,7 +67,6 @@ if __name__ == "__main__":
                 continue
 
             sensor = newest.packet.sensors[i]
-            # Firmware sends w, x, y, z. SciPy defaults to x, y, z, w.
             quat = np.array([sensor.q1, sensor.q2, sensor.q3, sensor.q0])
 
             if not np.all(np.isfinite(quat)) or np.linalg.norm(quat) < 1e-8:
@@ -75,7 +76,11 @@ if __name__ == "__main__":
             x, y, z = R.from_quat(quat).apply([0, 0, 0.8])
             line.set_data_3d([0, x], [0, y], [0, z])
 
-    ani = FuncAnimation(fig=fig, func=update, interval=1, cache_frame_data=False)
+        return lines
+
+    ani = FuncAnimation(
+        fig=fig, func=update, interval=1, cache_frame_data=False, blit=True
+    )
 
     ax.set_xlabel("x")
     ax.set_ylabel("y")
@@ -84,7 +89,6 @@ if __name__ == "__main__":
     try:
         reader.activate()
 
-        time.sleep(1)
         plt.show()
         reader.join()
     except serial.SerialException as e:
