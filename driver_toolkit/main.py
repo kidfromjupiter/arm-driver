@@ -13,14 +13,10 @@ import matplotlib.pyplot as plt
 from matplotlib.animation import FuncAnimation
 from scipy.spatial.transform import Rotation as R
 
-ds = None
+ds_list = []
 reader = None
 
-world_axes = [
-    ("straight_forward.txt", np.array([[1], [0], [0]])),  # = x
-    ("straight_sideways.txt", np.array([[0], [1], [0]])),  # = y
-    ("straight_down.txt", np.array([[0], [0], [-1]])),  # = -z
-]
+files = ["straight_forward.txt", "straight_sideways.txt", "straight_down.txt"]
 
 
 if __name__ == "__main__":
@@ -28,32 +24,32 @@ if __name__ == "__main__":
     def rotate_vector(vector, rotation_matrix):
         return np.dot(rotation_matrix, vector)
 
-    start_point = np.array([0, 0, 0])
+    fig = plt.figure(figsize=(8, 8))
+    ax = fig.add_subplot(111, projection="3d")
 
-    fig, axes = plt.subplots(
-        1,
-        3,
-        figsize=(12, 4),
-        subplot_kw={"projection": "3d"},
-        layout="constrained",
-    )
+    ax.set(xlim=(-1, 1), ylim=(-1, 1), zlim=(-1, 1))
+    ax.set_box_aspect((1, 1, 1))
 
     lines = []
 
-    for i, ax in enumerate(axes):
-        ax.set(xlim=(-1, 1), ylim=(-1, 1), zlim=(-1, 1))
-        ax.set_box_aspect((1, 1, 1))
-        (line,) = ax.plot([], [], [], linewidth=2)
+    for color, label in zip(
+        ["red", "green", "blue"], ["Upper arm", "Lower arm", "Hand"]
+    ):
+        (line,) = ax.plot([], [], [], linewidth=3, marker="o", color=color, label=label)
         lines.append(line)
 
     try:
         # calibration
-        ds_list = []
-        for e in world_axes:
+
+        # each of the nested arrays contain forward, sideways and downwards quarternions
+        # of sensors. Three nested arrays for the 3 sensors
+        quats = [[], [], []]
+
+        for f in files:
             # Read data from serial
             reader = Reader(
                 sim=True,
-                sim_path=f"/home/lasan/Dev/beattest/test_data/{e[0]}",
+                sim_path=f"/home/lasan/Dev/beattest/test_data/{f}",
                 file_has_magic=True,
             )
             reader.activate()
@@ -62,11 +58,24 @@ if __name__ == "__main__":
             frame = reader.q.get()
 
             # gettings the offset for sensor 1
-            sensor = frame.packet.sensors[0]
-            quat = np.array([sensor.q1, sensor.q2, sensor.q3, sensor.q0])
-            rotation_matrix = R.from_quat(quat).as_matrix()
-            ds_list.append(np.matmul(np.linalg.inv(rotation_matrix), e[1]))
-        ds = np.array([ds_list[0], ds_list[1], ds_list[2]])
+            for i, s in enumerate(frame.packet.sensors):
+                quats[i].append(np.array([s.q1, s.q2, s.q3, s.q0]))
+
+        r_gb = np.array(
+            [
+                [1, 0, 0],  # Forward
+                [0, 1, 0],  # Sideways
+                [0, 0, -1],  # Downward
+            ]
+        )
+
+        for q in quats:
+            r_gs = R.from_quat(q)
+            sensor_axes = r_gs.inv().apply(r_gb)
+
+            ds = np.mean(sensor_axes, axis=0)
+            ds /= np.linalg.norm(ds)
+            ds_list.append(ds)
 
         reader = Reader(
             sim=True,
@@ -74,6 +83,7 @@ if __name__ == "__main__":
             file_has_magic=True,
         )
         reader.activate()
+        lengths = [0.30, 0.25, 0.15]
 
         def update(_):
             newest = None
@@ -86,27 +96,33 @@ if __name__ == "__main__":
             if newest is None:
                 return lines
 
+            start = np.zeros(3)
             for i, line in enumerate(lines):
                 if i >= newest.packet.sensor_count:
-                    line.set_data_3d([], [], [])
-                    continue
+                    for remaining in lines[i:]:
+                        remaining.set_data_3d([], [], [])
+                    break
 
                 sensor = newest.packet.sensors[i]
+
                 quat = np.array([sensor.q1, sensor.q2, sensor.q3, sensor.q0])
 
                 if not np.all(np.isfinite(quat)) or np.linalg.norm(quat) < 1e-8:
-                    line.set_data_3d([], [], [])
-                    continue
+                    for remaining in lines[i:]:
+                        remaining.set_data_3d([], [], [])
+                    break
 
-                rotation_matrix = R.from_quat(quat).as_matrix()
+                rotation = R.from_quat(quat)
 
-                x, y, z = R.from_quat(quat).apply([0, 0, 0.8])
-                if (i == 0) and ds is not None:
-                    k = np.linalg.matmul(rotation_matrix, ds)
-                    print(k)
-                    x, y, z = k[0][0][0], k[1][0][0], k[2][0][0]
+                displacement = rotation.apply(ds_list[i]) * lengths[i]
 
-                line.set_data_3d([0, x], [0, y], [0, z])
+                end = start + displacement
+
+                line.set_data_3d(
+                    [start[0], end[0]], [start[1], end[1]], [start[2], end[2]]
+                )
+
+                start = end
             return lines
 
         ani = FuncAnimation(
