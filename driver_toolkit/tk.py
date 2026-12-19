@@ -21,7 +21,7 @@ class ArmApp:
         self.root.configure(bg="#111318")
 
         self.quats = [[], [], []]
-        self.packets = 0
+        self.connected = False
 
         # button debouncing
         self.last_btn_seen_at = 0.0
@@ -108,6 +108,14 @@ class ArmApp:
         self.canvas = FigureCanvasTkAgg(self.fig, master=self.root)
         self.canvas.get_tk_widget().pack(fill=tk.BOTH, expand=True)
         self.canvas.draw()
+
+        self.anim = FuncAnimation(
+            fig=self.fig,
+            func=self._update,
+            interval=15,
+            cache_frame_data=False,
+            blit=True,
+        )
         self.ds_list = []
         # self.ds_list = [
         #    np.array([0.94767745, 0.30317943, 0.09994837]),
@@ -197,22 +205,23 @@ class ArmApp:
         self.gui_q.put(packet)
 
     def _connect(self):
-        self.reader = Reader(self._packet_callback, serial_path=self.port_var.get())
-        self.reader.activate()
+        if not self.connected:
+            self.reader = Reader(self._packet_callback, serial_path=self.port_var.get())
+            self.reader.activate()
 
-        self.relay_thread = threading.Thread(target=self._tick)
-        self.relay_thread.start()
+            self.relay_thread = threading.Thread(target=self._tick)
+            self.relay_thread.start()
 
-        self.conn_btn.configure(text="Disconnect", bg="#dc2626")
-        self.status_lbl.configure(text="Connected", fg="#fbbf24")
+            self.conn_btn.configure(text="Disconnect", bg="#dc2626")
+            self.status_lbl.configure(text="Connected", fg="#fbbf24")
+            self.connected = True
 
-        FuncAnimation(
-            fig=self.fig,
-            func=self._update,
-            interval=15,
-            cache_frame_data=False,
-            blit=True,
-        )
+        else:
+            self.reader.stop()
+
+            self.conn_btn.configure(text="Connect", bg="#16a34a")
+            self.status_lbl.configure(text="Disconnected", fg="#94a3b8")
+            self.connected = False
 
     def _update(self, _):
         newest = None

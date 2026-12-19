@@ -94,6 +94,10 @@ class Reader:
 
         self.worker.start()
 
+    def stop(self):
+        self.worker.stop()
+        self.ser.close()
+
     def join(self):
         if self.worker is not None:
             self.worker.join()
