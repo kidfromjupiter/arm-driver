@@ -82,6 +82,6 @@ class WindowsSerialReader final : public BaseReader {
   }
 };
 
-inline std::unique_ptr<BaseReader> BaseReader::create(const char* path) {
+std::unique_ptr<BaseReader> BaseReader::create(const char* path) {
   return std::make_unique<WindowsSerialReader>(path);
 }

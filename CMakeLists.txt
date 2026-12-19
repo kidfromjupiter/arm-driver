@@ -65,7 +65,6 @@ add_library(${DRIVER_NAME} SHARED
         src/device_provider.cpp
         src/controller_device.h
         src/controller_device.cpp
-        src/reader.h
         )
 
 if(WIN32)
@@ -74,7 +73,7 @@ target_sources(${DRIVER_NAME} PRIVATE
 )
 else()
 target_sources(${DRIVER_NAME} PRIVATE
-  src/linux_reader.h
+  src/linux_reader.cpp
 )
 endif()
 

@@ -1,0 +1,9 @@
+{
+  "jsonid": "input_profile",
+  "controller_type": "armdriver_controller",
+  "device_class": "TrackedDeviceClass_Controller",
+  "resource_root": "armdriver",
+  "input_bindingui_mode": "controller_handed",
+  "input_source": {},
+  "default_bindings": []
+}

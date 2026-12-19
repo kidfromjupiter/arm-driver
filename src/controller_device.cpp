@@ -2,8 +2,9 @@
 
 #include <string>
 
+#include "driverlog.h"
 #include "openvr_driver.h"
-
+#include "linux_reader.h"
 #include <chrono>
 
 // ie "<my_driver>_<section>" to avoid collisions
@@ -46,6 +47,18 @@ vr::EVRInitError ArmControllerDeviceDriver::Activate( uint32_t unObjectId )
 
   
   vr::VRDriverInput()->CreateBooleanComponent(container, "/input/a/click", &input_handles_[button]);
+
+  vr::VRProperties()->SetStringProperty(
+      container,
+      vr::Prop_InputProfilePath_String,
+      "{armdriver}/input/armdriver_profile.json"
+  );
+
+  vr::VRProperties()->SetStringProperty(
+      container,
+      vr::Prop_ControllerType_String,
+      "armdriver_controller"
+  );
 
   return vr::VRInitError_None;
 }
@@ -97,10 +110,10 @@ vr::DriverPose_t ArmControllerDeviceDriver::GetPose()
 
 void ArmControllerDeviceDriver::PoseUpdateCallback(const vr::DriverPose_t & newPose, uint32_t unPoseStructSize )
 {
-	while ( is_active_ )
-	{
+  if (is_active_){
+
 		vr::VRServerDriverHost()->TrackedDevicePoseUpdated( controller_index_, newPose, unPoseStructSize);
-	}
+  }
 }
 
 
