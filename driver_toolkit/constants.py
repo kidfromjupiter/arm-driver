@@ -32,3 +32,19 @@ class usb_wire_format(ct.Structure):
         ("packet", multi_sensor_packet_struct),
         ("side", ct.c_bool),
     )
+
+
+class packet(ct.Structure):
+    _pack_ = 1
+    _fields_ = (
+        ("side", ct.c_uint8),
+        ("sequence_number", ct.c_uint32),
+        ("x", ct.c_float),
+        ("y", ct.c_float),
+        ("z", ct.c_float),
+        ("qw", ct.c_float),
+        ("qx", ct.c_float),
+        ("qy", ct.c_float),
+        ("qz", ct.c_float),
+
+    )
