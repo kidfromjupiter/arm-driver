@@ -57,7 +57,6 @@ if __name__ == "__main__":
             # getting first frame
             frame = reader.q.get()
 
-            # gettings the offset for sensor 1
             for i, s in enumerate(frame.packet.sensors):
                 quats[i].append(np.array([s.q1, s.q2, s.q3, s.q0]))
 

@@ -30,7 +30,15 @@ def serial_callback(packet, output_queue):
 
 
 class Reader:
-    def __init__(self, sim=False, sim_path=None, *, file_has_magic=False):
+    def __init__(
+        self,
+        callback,
+        sim=False,
+        sim_path=None,
+        *,
+        file_has_magic=False,
+        serial_path=None,
+    ):
         if sim and sim_path is None:
             raise ValueError("sim_path is required when sim=True")
 
@@ -40,15 +48,19 @@ class Reader:
         self.q = queue.SimpleQueue()
         self.worker = None
         self._sim_error = None
+        self.callback = callback
 
         if not sim:
             self.ser = serial.serial_for_url(
-                SERIAL_PATH,
+                serial_path,
                 do_not_open=True,
                 baudrate=115200,
             )
 
     def _enqueue_packet(self, packet):
+        # added extra callback
+        if self.callback is not None and len(packet) == PACKET_SIZE:
+            self.callback(usb_wire_format.from_buffer_copy(packet))
         serial_callback(packet, self.q)
 
     def _read_file(self):
@@ -81,6 +93,10 @@ class Reader:
             )
 
         self.worker.start()
+
+    def stop(self):
+        self.worker.stop()
+        self.ser.close()
 
     def join(self):
         if self.worker is not None:
