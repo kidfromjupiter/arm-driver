@@ -1,4 +1,5 @@
 import threading
+from constants import packet as Packet
 import time
 import tkinter as tk
 from tkinter import ttk
@@ -11,6 +12,9 @@ from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg
 import socket
 
 from scipy.spatial.transform import Rotation as R
+
+HOST = "127.0.0.1"
+PORT = 50000
 
 
 class ArmApp:
@@ -37,7 +41,7 @@ class ArmApp:
         # Setting up relay socket server
 
         self.driver_sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-        self.driver_sock.bind(("127.0.0.1", 37849))
+        self.driver_sock.connect((HOST, PORT))
 
         self.gui_q = queue.SimpleQueue()
 
@@ -163,15 +167,57 @@ class ArmApp:
                     if not self.btn_is_down and (now - self.last_btn_trigger_at) > 0.45:
                         self.btn_is_down = True
                         self.last_btn_trigger_at = now
-
-                        print("buton")
                         self._calibrate_stage(newest)
 
                 else:
                     self.btn_is_down = False
             else:
                 # relay info to sock
-                print("passing")
+                self._relay(newest)
+
+    def _forward_kinematics(self, packet):
+        positions = [np.zeros(3)]
+        rotations = []
+
+        for i in range(min(packet.packet.sensor_count, 3)):
+            s = packet.packet.sensors[i]
+
+            quat = np.array([s.q1, s.q2, s.q3, s.q0])
+
+            rotation = R.from_quat(quat)
+
+            displacement = rotation.apply(self.ds_list[i]) * self.lengths[i]
+
+            positions.append(positions[-1] + displacement)
+            rotations.append(rotation)
+
+        return positions, rotations
+
+    def _relay(self, packet):
+        if not self.cal_complete or packet.packet.sensor_count < 3:
+            return
+
+        positions, rotations = self._forward_kinematics(packet)
+
+        x, y, z = positions[2]
+        qx, qy, qz, qw = rotations[2].as_quat()
+
+        relay_packet = Packet(
+            side=packet.side,
+            sequence_number=packet.packet.sequence_number,
+            x=x,
+            y=y,
+            z=z,
+            qw=qw,
+            qx=qx,
+            qy=qy,
+            qz=qz,
+        )
+
+        try:
+            self.driver_sock.send(bytes(relay_packet))
+        except ConnectionRefusedError:
+            print("Driver socket not connected")
 
     def _calibrate_stage(self, packet):
         """Runs the required calibration stage specified in cal_step"""
@@ -183,9 +229,9 @@ class ArmApp:
         if self.cal_step == 3:
             r_gb = np.array(
                 [
-                    [1, 0, 0],  # Forward
-                    [0, 1, 0],  # Sideways
                     [0, 0, -1],  # Downward
+                    [0, 1, 0],  # Sideways
+                    [1, 0, 0],  # Forward
                 ]
             )
 
