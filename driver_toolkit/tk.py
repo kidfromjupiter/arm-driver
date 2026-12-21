@@ -16,6 +16,10 @@ from scipy.spatial.transform import Rotation as R
 HOST = "127.0.0.1"
 PORT = 50000
 
+# Right-handed common frame: +X forward, +Y left, +Z up.
+# Every segment points along its local -Z axis in the calibrated down pose.
+BONE_LOCAL_AXIS = np.array([0.0, 0.0, -1.0])
+
 
 class ArmApp:
     def __init__(self, root):
@@ -25,6 +29,10 @@ class ArmApp:
         self.root.configure(bg="#111318")
 
         self.quats = [[], [], []]
+        # Immutable snapshot of (global correction, mounting correction) pairs.
+        self.calibration = ()
+        self.banner_dirty = threading.Event()
+        self.relay_stop = None
         self.connected = False
 
         # button debouncing
@@ -33,9 +41,7 @@ class ArmApp:
         self.btn_is_down = False
         self.pending_trigger = False
 
-        self.cal_step = (
-            0  # 0=ready/uncal, 1=need_down, 2=need_t, 3=need_fwd, 4=calibrated
-        )
+        self.cal_step = 0  # 0=ready, 1=need_down, 2=need_t, 3=need_fwd, 4=calibrated
         self.cal_complete = False
 
         # Setting up relay socket server
@@ -45,6 +51,7 @@ class ArmApp:
 
         self.gui_q = queue.SimpleQueue()
 
+        self.lengths = [0.30, 0.25, 0.15]
         self._build_ui()
 
     def _build_ui(self):
@@ -118,15 +125,8 @@ class ArmApp:
             func=self._update,
             interval=15,
             cache_frame_data=False,
-            blit=True,
+            blit=False,
         )
-        self.ds_list = []
-        # self.ds_list = [
-        #    np.array([0.94767745, 0.30317943, 0.09994837]),
-        #    np.array([0.24479348, 0.59314084, -0.76698116]),
-        #    np.array([0.30051187, -0.76940703, -0.56365364]),
-        # ]
-
         # ==================================================
 
         self.info_lbl = tk.Label(
@@ -140,53 +140,103 @@ class ArmApp:
             pady=6,
         )
         self.info_lbl.pack(fill="x")
-        self.lengths = [0.30, 0.25, 0.15]
-
         # ==================================================
         self._update_cal_banner()
 
-    def _tick(self):
-        while True:
-            # get directly from the reader's builtin queue
-            newest = self.reader.q.get()
-            while True:
+    def _tick(self, reader, stop):
+        while not stop.is_set():
+            try:
+                newest = reader.q.get(timeout=0.1)
+            except queue.Empty:
+                continue
+
+            # Process button edges even when several samples are queued.
+            # Relay only the newest valid sample in a batch.
+            last = None
+            while not stop.is_set():
+                if newest is not None:
+                    last = newest
+                    now = time.monotonic()
+                    pressed = bool(newest.packet.button_pressed)
+                    if pressed and not self.btn_is_down:
+                        self.btn_is_down = True
+                        if now - self.last_btn_trigger_at > 0.45:
+                            self.last_btn_trigger_at = now
+                            self._calibrate_stage(newest)
+                    elif not pressed:
+                        self.btn_is_down = False
+
                 try:
-                    newest = self.reader.q.get_nowait()
+                    newest = reader.q.get_nowait()
                 except queue.Empty:
                     break
 
-            if newest is None:
-                continue
+            if not stop.is_set() and last is not None and self.cal_complete:
+                self._relay(last)
 
-            if not self.cal_complete:
-                now = time.monotonic()
-                if newest.packet.button_pressed == 1:
-                    self.last_btn_seen_at = now
+    @staticmethod
+    def _raw_rotation(sensor):
+        """Return the reported sensor-to-fusion-global rotation."""
+        quat = np.array([sensor.q1, sensor.q2, sensor.q3, sensor.q0])
+        if not np.all(np.isfinite(quat)) or np.linalg.norm(quat) < 1e-8:
+            raise ValueError("Invalid sensor quaternion")
+        return R.from_quat(quat)
 
-                    # Rising-edge + 450 ms debounce so holding the button triggers once
-                    if not self.btn_is_down and (now - self.last_btn_trigger_at) > 0.45:
-                        self.btn_is_down = True
-                        self.last_btn_trigger_at = now
-                        self._calibrate_stage(newest)
+    @staticmethod
+    def _compute_calibration(samples):
+        """Port the old relative-rotation algorithm to SciPy.
 
-                else:
-                    self.btn_is_down = False
-            else:
-                # relay info to sock
-                self._relay(newest)
+        The output is (fusion-global -> common-global, bone -> sensor).
+        Assumes sensor-to-fusion-global quaternions and little axial twist
+        during the down -> right and down -> forward movements.
+        """
+        down, right, forward = R.from_quat(samples)
+
+        # For the chosen common frame:
+        # down (-Z) -> right (-Y) rotates about -X;
+        # down (-Z) -> forward (+X) rotates about -Y.
+        x_raw = -(right * down.inv()).as_rotvec()
+        y_raw = -(forward * down.inv()).as_rotvec()
+
+        def unit(v):
+            norm = np.linalg.norm(v)
+            if not np.isfinite(norm) or norm < 1e-8:
+                raise ValueError("Degenerate calibration rotation")
+            return v / norm
+
+        if min(np.linalg.norm(x_raw), np.linalg.norm(y_raw)) < np.deg2rad(15):
+            raise ValueError("Calibration poses are too similar")
+
+        x_axis = unit(x_raw)
+        y_candidate = unit(y_raw)
+        if abs(np.dot(x_axis, y_candidate)) > 0.9:
+            raise ValueError("Calibration axes are nearly parallel")
+
+        y_axis = unit(y_candidate - np.dot(y_candidate, x_axis) * x_axis)
+        z_axis = unit(np.cross(x_axis, y_axis))
+
+        # Columns: common-frame axes expressed in this IMU's fusion frame.
+        fusion_from_common = R.from_matrix(np.column_stack([x_axis, y_axis, z_axis]))
+        global_offset = fusion_from_common.inv()
+        mount = down.inv() * fusion_from_common
+        return global_offset, mount
 
     def _forward_kinematics(self, packet):
         positions = [np.zeros(3)]
         rotations = []
+        calibration = self.calibration  # snapshot for this packet
+        if len(calibration) != 3:
+            return positions, rotations
 
         for i in range(min(packet.packet.sensor_count, 3)):
-            s = packet.packet.sensors[i]
+            try:
+                raw = self._raw_rotation(packet.packet.sensors[i])
+            except ValueError:
+                break
 
-            quat = np.array([s.q1, s.q2, s.q3, s.q0])
-
-            rotation = R.from_quat(quat)
-
-            displacement = rotation.apply(self.ds_list[i]) * self.lengths[i]
+            global_offset, mount = calibration[i]
+            rotation = global_offset * raw * mount
+            displacement = rotation.apply(BONE_LOCAL_AXIS) * self.lengths[i]
 
             positions.append(positions[-1] + displacement)
             rotations.append(rotation)
@@ -198,6 +248,8 @@ class ArmApp:
             return
 
         positions, rotations = self._forward_kinematics(packet)
+        if len(rotations) != 3:
+            return
 
         x, y, z = positions[2]
         qx, qy, qz, qw = rotations[2].as_quat()
@@ -220,32 +272,56 @@ class ArmApp:
             print("Driver socket not connected")
 
     def _calibrate_stage(self, packet):
-        """Runs the required calibration stage specified in cal_step"""
+        """Start/restart, then collect down, right T-pose and forward."""
+        if self.cal_step in (0, 4):
+            self.cal_complete = False
+            self.calibration = ()
+            self.quats = [[], [], []]
+            self.cal_step = 1
+            self.banner_dirty.set()
+            return
 
-        if self.cal_step in [1, 2, 3]:
-            for i, s in enumerate(packet.packet.sensors):
-                self.quats[i].append(np.array([s.q1, s.q2, s.q3, s.q0]))
+        if packet.packet.sensor_count < 3:
+            print("Calibration requires all three sensors")
+            return
+
+        try:
+            raw_rotations = [
+                self._raw_rotation(packet.packet.sensors[i]) for i in range(3)
+            ]
+        except ValueError:
+            print("Calibration requires three valid quaternions")
+            return
+
+        for i, raw in enumerate(raw_rotations):
+            self.quats[i].append(raw.as_quat())
 
         if self.cal_step == 3:
-            r_gb = np.array(
-                [
-                    [0, 0, -1],  # Downward
-                    [0, 1, 0],  # Sideways
-                    [1, 0, 0],  # Forward
-                ]
-            )
+            try:
+                calibration = tuple(self._compute_calibration(q) for q in self.quats)
+            except ValueError as exc:
+                print(f"Calibration failed: {exc}. Repeat all three poses.")
+                self.quats = [[], [], []]
+                self.cal_step = 1
+                self.banner_dirty.set()
+                return
 
-            for q in self.quats:
-                r_gs = R.from_quat(q)
-                sensor_axes = r_gs.inv().apply(r_gb)
+            # Diagnostic: compare reconstructed pose directions to targets.
+            targets = np.array([[0, 0, -1], [0, -1, 0], [1, 0, 0]])
+            for i, (offset, mount) in enumerate(calibration):
+                directions = (offset * R.from_quat(self.quats[i]) * mount).apply(
+                    BONE_LOCAL_AXIS
+                )
+                errors = np.degrees(
+                    np.arccos(np.clip(np.sum(directions * targets, axis=1), -1, 1))
+                )
+                print(f"Sensor {i}: pose errors (down, right, forward) = {errors}")
 
-                ds = np.mean(sensor_axes, axis=0)
-                ds /= np.linalg.norm(ds)
-                self.ds_list.append(ds)
+            self.calibration = calibration
             self.cal_complete = True
 
         self.cal_step += 1
-        self._update_cal_banner()
+        self.banner_dirty.set()
 
     def _packet_callback(self, packet):
         self.gui_q.put(packet)
@@ -255,7 +331,10 @@ class ArmApp:
             self.reader = Reader(self._packet_callback, serial_path=self.port_var.get())
             self.reader.activate()
 
-            self.relay_thread = threading.Thread(target=self._tick)
+            self.relay_stop = threading.Event()
+            self.relay_thread = threading.Thread(
+                target=self._tick, args=(self.reader, self.relay_stop), daemon=True
+            )
             self.relay_thread.start()
 
             self.conn_btn.configure(text="Disconnect", bg="#dc2626")
@@ -263,13 +342,26 @@ class ArmApp:
             self.connected = True
 
         else:
+            self.relay_stop.set()
             self.reader.stop()
+            self.relay_thread.join()
+            self.cal_complete = False
+            self.calibration = ()
+            self.quats = [[], [], []]
+            self.cal_step = 0
+            self.btn_is_down = False
+            self.last_btn_trigger_at = 0.0
+            self.banner_dirty.set()
 
             self.conn_btn.configure(text="Connect", bg="#16a34a")
             self.status_lbl.configure(text="Disconnected", fg="#94a3b8")
             self.connected = False
 
     def _update(self, _):
+        if self.banner_dirty.is_set():
+            self.banner_dirty.clear()
+            self._update_cal_banner()
+
         newest = None
         while True:
             try:
@@ -277,40 +369,31 @@ class ArmApp:
             except queue.Empty:
                 break
 
-        if newest is None or len(self.ds_list) == 0:
+        if not self.cal_complete:
+            for line in self.lines:
+                line.set_data_3d([], [], [])
             return self.lines
 
-        start = np.zeros(3)
+        if newest is None:
+            return self.lines
+
+        # Use the exact same corrected FK for visualization and UDP relay.
+        positions, rotations = self._forward_kinematics(newest)
         for i, line in enumerate(self.lines):
-            if i >= newest.packet.sensor_count:
-                for remaining in self.lines[i:]:
-                    remaining.set_data_3d([], [], [])
-                break
+            if i >= len(rotations):
+                line.set_data_3d([], [], [])
+                continue
 
-            sensor = newest.packet.sensors[i]
-
-            quat = np.array([sensor.q1, sensor.q2, sensor.q3, sensor.q0])
-
-            if not np.all(np.isfinite(quat)) or np.linalg.norm(quat) < 1e-8:
-                for remaining in self.lines[i:]:
-                    remaining.set_data_3d([], [], [])
-                break
-
-            rotation = R.from_quat(quat)
-
-            displacement = rotation.apply(self.ds_list[i]) * self.lengths[i]
-
-            end = start + displacement
-
+            start = positions[i]
+            end = positions[i + 1]
             line.set_data_3d([start[0], end[0]], [start[1], end[1]], [start[2], end[2]])
 
-            start = end
         return self.lines
 
     def _update_cal_banner(self):
         msgs = {
             0: (
-                "Press the push button to start 3-pose calibration (currently using raw axes).",
+                "Press the button to start three-pose calibration with the IMUs mounted.",
                 "#1e293b",
                 "#94a3b8",
             ),
@@ -330,7 +413,7 @@ class ArmApp:
                 "#fde68a",
             ),
             4: (
-                "CALIBRATED (Body Axes active). Press the button anytime to recalibrate.",
+                "CALIBRATED. Press the button to recalibrate.",
                 "#14532d",
                 "#86efac",
             ),
