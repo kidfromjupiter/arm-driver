@@ -1,87 +1,32 @@
-#pragma once
-#include <errno.h>
-#include <fcntl.h>
-#include <io.h>
-#include <windows.h>
-
-#include <cstdio>
-
 #include "reader.h"
+#include <cstring>
+#include <iostream>
+#include <WinSock2.h>
+#include <WS2tcpip.h>
+#include <system_error>
+#include <string>
 
-class WindowsSerialReader final : public BaseReader {
- public:
-  WindowsSerialReader(const char* path) : BaseReader() {
-    HANDLE hSerial;
-    hSerial = CreateFile("COM9", GENERIC_READ, 0, 0, OPEN_EXISTING,
-                         FILE_ATTRIBUTE_NORMAL, 0);
 
-    if (hSerial == INVALID_HANDLE_VALUE) {
-      if (GetLastError() == ERROR_FILE_NOT_FOUND) {
-        // serial port does not exist. Inform user.
-        printf("serial port does not exist");
-      } else {
-        printf("Invalid handle value");
-      }
-      // some other error occurred. Inform user.
-      return;
+
+
+class WindowsReader final: public BaseReader{
+    public:
+    WindowsReader();
+    void Read(
+        const std::function<void(const vr::DriverPose_t&, uint32_t)>& right_pose_update_cb,
+        const std::function<void(const vr::DriverPose_t&, uint32_t)>& left_pose_update_cb
+    ) override;
+
+    ~WindowsReader(){
+        closesocket(s);
+        WSACleanup();
     }
 
-    DCB dcbSerialParams = {0};
-    dcbSerialParams.DCBlength = sizeof(dcbSerialParams);
+    private:
+    WSAData data;
+    sockaddr_in dest;
+    sockaddr_in add;
+    SOCKET s = INVALID_SOCKET;
+    int ret;
 
-    if (!GetCommState(hSerial, &dcbSerialParams)) {
-      // error getting state
-      printf("Error getting state");
-      CloseHandle(hSerial);
-      return;
-    }
-
-    dcbSerialParams.BaudRate = CBR_115200;
-    dcbSerialParams.ByteSize = 8;
-    dcbSerialParams.StopBits = ONESTOPBIT;
-    dcbSerialParams.Parity = NOPARITY;
-    dcbSerialParams.fDtrControl = DTR_CONTROL_ENABLE;
-
-    if (!SetCommState(hSerial, &dcbSerialParams)) {
-      // error setting serial port state
-      printf("Error setting serial port state");
-      CloseHandle(hSerial);
-      return;
-    }
-
-    COMMTIMEOUTS timeouts = {0};
-    timeouts.ReadIntervalTimeout = 50;
-    timeouts.ReadTotalTimeoutConstant = 2000;
-    timeouts.ReadTotalTimeoutMultiplier = 10;
-
-    if (!SetCommTimeouts(hSerial, &timeouts)) {
-      // error occureed. Inform user
-      printf("Error occured in configuring timeout");
-      CloseHandle(hSerial);
-      return;
-    }
-
-    int f = _open_osfhandle((intptr_t)hSerial, _O_BINARY | _O_RDONLY);
-    if (f == -1) {
-      CloseHandle(hSerial);
-      return;
-    }
-    fd = _fdopen(f, "rb");
-    if (!fd) {
-      _close(f);
-      return;
-    }
-
-    setvbuf(fd, nullptr, _IONBF, 0);
-  }
-  ~WindowsSerialReader() {
-    if (fd) {
-      fclose(fd);
-      fd = nullptr;
-    }
-  }
 };
-
-std::unique_ptr<BaseReader> BaseReader::create(const char* path) {
-  return std::make_unique<WindowsSerialReader>(path);
-}
