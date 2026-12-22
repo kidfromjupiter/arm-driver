@@ -4,6 +4,7 @@
 #include <functional>
 #include <netinet/in.h>
 
+#include "driverlog.h"
 #include "openvr_driver.h"
 #include "wire_format.h"
 

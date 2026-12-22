@@ -19,13 +19,13 @@ ArmControllerDeviceDriver::ArmControllerDeviceDriver(
   is_active_ = false;
   controller_role_ = role;
   if (role == vr::TrackedControllerRole_LeftHand) {
-    controller_serial_number_ = std::string("S0");
+    controller_serial_number_ = std::string("ArmController_Left");
     offset.x = vr::VRSettings()->GetFloat(arm_controller_left_settings_section, "x");
     offset.y = vr::VRSettings()->GetFloat(arm_controller_left_settings_section, "y");
     offset.z = vr::VRSettings()->GetFloat(arm_controller_left_settings_section, "z");
     
   }else{
-    controller_serial_number_ = std::string("S1");
+    controller_serial_number_ = std::string("ArmController_Right");
     offset.x = vr::VRSettings()->GetFloat(arm_controller_right_settings_section, "x");
     offset.y = vr::VRSettings()->GetFloat(arm_controller_right_settings_section, "y");
     offset.z = vr::VRSettings()->GetFloat(arm_controller_right_settings_section, "z");
@@ -44,10 +44,7 @@ vr::EVRInitError ArmControllerDeviceDriver::Activate( uint32_t unObjectId )
 
   vr::VRProperties()->SetStringProperty( container, vr::Prop_ModelNumber_String, controller_model_number_.c_str() );
   vr::VRProperties()->SetInt32Property( container, vr::Prop_ControllerRoleHint_Int32, controller_role_ );
-
   
-  vr::VRDriverInput()->CreateBooleanComponent(container, "/input/a/click", &input_handles_[button]);
-
   vr::VRProperties()->SetStringProperty(
       container,
       vr::Prop_InputProfilePath_String,
@@ -59,6 +56,8 @@ vr::EVRInitError ArmControllerDeviceDriver::Activate( uint32_t unObjectId )
       vr::Prop_ControllerType_String,
       "armdriver_controller"
   );
+
+  vr::VRProperties()->SetStringProperty(container, vr::Prop_RenderModelName_String, "{armdriver}/armdriver");
 
   return vr::VRInitError_None;
 }

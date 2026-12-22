@@ -33,9 +33,11 @@ vr::EVRInitError DeviceProvider::Init(vr::IVRDriverContext* pDriverContext) {
   pose_update_thread_ = std::thread([this]() {
     reader_->Read(
         [this](const vr::DriverPose_t& pose, uint32_t size) {
+          assert(right_controller_device_ != nullptr);
           right_controller_device_->PoseUpdateCallback(pose, size);
         },
         [this](const vr::DriverPose_t& pose, uint32_t size) {
+          assert(right_controller_device_ != nullptr);
           left_controller_device_->PoseUpdateCallback(pose, size);
         });
   });

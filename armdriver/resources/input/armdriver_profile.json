@@ -4,6 +4,9 @@
   "device_class": "TrackedDeviceClass_Controller",
   "resource_root": "armdriver",
   "input_bindingui_mode": "controller_handed",
-  "input_source": {},
+  "input_source": {
+      "/pose/raw": { "type": "pose" },
+      "/pose/tip": { "type": "pose" }
+  },
   "default_bindings": []
 }

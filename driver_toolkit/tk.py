@@ -16,9 +16,24 @@ from scipy.spatial.transform import Rotation as R
 HOST = "127.0.0.1"
 PORT = 50000
 
-# Right-handed common frame: +X forward, +Y left, +Z up.
-# Every segment points along its local -Z axis in the calibrated down pose.
+# Both the calibrated global frame and the bone-local convention use
+# SteamVR's right-handed axes: +X right, +Y up, -Z forward.
 BONE_LOCAL_AXIS = np.array([0.0, 0.0, -1.0])
+
+# The straight-down calibration pose rotates local -Z onto world -Y.
+# With zero axial twist, the straight-forward pose is identity.
+DOWN_POSE = R.from_euler("x", -90, degrees=True)
+CALIBRATION_TARGETS = np.array(
+    [
+        [0.0, -1.0, 0.0],  # Down
+        [1.0, 0.0, 0.0],  # Right
+        [0.0, 0.0, -1.0],  # Forward
+    ]
+)
+
+# FK shoulder origin in SteamVR tracking space, in metres.
+# Set this relative to the HMD if the shoulder needs a position offset.
+STEAMVR_SHOULDER_OFFSET = np.array([0.20, 1.40, 0.0])
 
 
 class ArmApp:
@@ -106,6 +121,10 @@ class ArmApp:
         self.ax = self.fig.add_subplot(111, projection="3d")
         self.ax.set(xlim=(-1, 1), ylim=(-1, 1), zlim=(-1, 1))
         self.ax.set_box_aspect((1, 1, 1))
+        self.ax.set_xlabel("X (right)")
+        self.ax.set_ylabel("Y (up)")
+        self.ax.set_zlabel("Z (backward)")
+        self.ax.view_init(elev=20, azim=-60, vertical_axis="y")
         self.lines = []
 
         for color, label in zip(
@@ -184,19 +203,19 @@ class ArmApp:
 
     @staticmethod
     def _compute_calibration(samples):
-        """Port the old relative-rotation algorithm to SciPy.
+        """Calibrate directly into the SteamVR global frame.
 
-        The output is (fusion-global -> common-global, bone -> sensor).
+        Returns (fusion-global -> SteamVR-global, bone -> sensor).
         Assumes sensor-to-fusion-global quaternions and little axial twist
         during the down -> right and down -> forward movements.
         """
         down, right, forward = R.from_quat(samples)
 
-        # For the chosen common frame:
-        # down (-Z) -> right (-Y) rotates about -X;
-        # down (-Z) -> forward (+X) rotates about -Y.
-        x_raw = -(right * down.inv()).as_rotvec()
-        y_raw = -(forward * down.inv()).as_rotvec()
+        # SteamVR world axes:
+        # down (-Y) -> right (+X) rotates about +Z;
+        # down (-Y) -> forward (-Z) rotates about +X.
+        z_raw = (right * down.inv()).as_rotvec()
+        x_raw = (forward * down.inv()).as_rotvec()
 
         def unit(v):
             norm = np.linalg.norm(v)
@@ -204,25 +223,28 @@ class ArmApp:
                 raise ValueError("Degenerate calibration rotation")
             return v / norm
 
-        if min(np.linalg.norm(x_raw), np.linalg.norm(y_raw)) < np.deg2rad(15):
+        if min(np.linalg.norm(z_raw), np.linalg.norm(x_raw)) < np.deg2rad(15):
             raise ValueError("Calibration poses are too similar")
 
-        x_axis = unit(x_raw)
-        y_candidate = unit(y_raw)
-        if abs(np.dot(x_axis, y_candidate)) > 0.9:
+        z_axis = unit(z_raw)
+        x_candidate = unit(x_raw)
+        if abs(np.dot(z_axis, x_candidate)) > 0.9:
             raise ValueError("Calibration axes are nearly parallel")
 
-        y_axis = unit(y_candidate - np.dot(y_candidate, x_axis) * x_axis)
-        z_axis = unit(np.cross(x_axis, y_axis))
+        # Orthogonalize the inferred axes, preserving the down -> right axis.
+        x_axis = unit(x_candidate - np.dot(x_candidate, z_axis) * z_axis)
+        y_axis = unit(np.cross(z_axis, x_axis))
 
-        # Columns: common-frame axes expressed in this IMU's fusion frame.
-        fusion_from_common = R.from_matrix(np.column_stack([x_axis, y_axis, z_axis]))
-        global_offset = fusion_from_common.inv()
-        mount = down.inv() * fusion_from_common
+        # SteamVR world basis expressed in this IMU's fusion-global frame.
+        fusion_from_steamvr = R.from_matrix(np.column_stack([x_axis, y_axis, z_axis]))
+        global_offset = fusion_from_steamvr.inv()
+
+        # Enforce global_offset * down * mount == DOWN_POSE, not identity.
+        mount = down.inv() * fusion_from_steamvr * DOWN_POSE
         return global_offset, mount
 
     def _forward_kinematics(self, packet):
-        positions = [np.zeros(3)]
+        positions = [STEAMVR_SHOULDER_OFFSET.copy()]
         rotations = []
         calibration = self.calibration  # snapshot for this packet
         if len(calibration) != 3:
@@ -251,6 +273,7 @@ class ArmApp:
         if len(rotations) != 3:
             return
 
+        # FK already returns SteamVR world-space positions and orientations.
         x, y, z = positions[2]
         qx, qy, qz, qw = rotations[2].as_quat()
 
@@ -307,7 +330,7 @@ class ArmApp:
                 return
 
             # Diagnostic: compare reconstructed pose directions to targets.
-            targets = np.array([[0, 0, -1], [0, -1, 0], [1, 0, 0]])
+            targets = CALIBRATION_TARGETS
             for i, (offset, mount) in enumerate(calibration):
                 directions = (offset * R.from_quat(self.quats[i]) * mount).apply(
                     BONE_LOCAL_AXIS
