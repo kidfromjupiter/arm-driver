@@ -4,7 +4,6 @@
 
 #include "driverlog.h"
 #include "openvr_driver.h"
-#include "linux_reader.h"
 #include <chrono>
 
 // ie "<my_driver>_<section>" to avoid collisions

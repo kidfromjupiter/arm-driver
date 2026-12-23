@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.7.1)
+cmake_minimum_required(VERSION 3.12)
 
 # This is your project name
 set(TARGET_NAME armdriver)
@@ -34,7 +34,6 @@ elseif (${CMAKE_SYSTEM_NAME} MATCHES "Darwin")
     set(ARCH_TARGET osx32)
 
 elseif (${CMAKE_SYSTEM_NAME} MATCHES "Windows")
-    add_definitions(-D_WIN32)
     set(ARCH_TARGET win${PLATFORM})
 
     # Binaries path for thirdparties are not generics so we try to guess their suffixes.
@@ -67,14 +66,15 @@ add_library(${DRIVER_NAME} SHARED
         src/controller_device.cpp
         )
 
+find_package(Threads REQUIRED)
+target_link_libraries(${DRIVER_NAME} PRIVATE Threads::Threads)
+target_compile_features(${DRIVER_NAME} PRIVATE cxx_std_20)
+
 if(WIN32)
-target_sources(${DRIVER_NAME} PRIVATE
-  src/windows_reader.h
-)
+    target_sources(${DRIVER_NAME} PRIVATE src/windows_reader.cpp)
+    target_link_libraries(${DRIVER_NAME} PRIVATE ws2_32)
 else()
-target_sources(${DRIVER_NAME} PRIVATE
-  src/linux_reader.cpp
-)
+    target_sources(${DRIVER_NAME} PRIVATE src/linux_reader.cpp)
 endif()
 
 set(DRIVER_OUTPUT_DIR
@@ -90,18 +90,10 @@ add_subdirectory(utils)
 target_link_libraries(${DRIVER_NAME} PRIVATE ${OPENVR_LIBRARIES} util_driverlog)
 target_include_directories(${DRIVER_NAME} PRIVATE ${OPENVR_INCLUDE_DIR})
 
-add_executable(serial_writer)
-add_executable(serial_reader)
-
-target_sources(serial_writer
-  PRIVATE
-   tools/linux/serial_writer.cpp
-)
-
-target_sources(serial_reader
-  PRIVATE
-   tools/linux/serial_reader.cpp
-)
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    add_executable(serial_writer tools/linux/serial_writer.cpp)
+    add_executable(serial_reader tools/linux/serial_reader.cpp)
+endif()
 
 # Copy driver assets to output folder
 add_custom_command(

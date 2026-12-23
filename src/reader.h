@@ -1,8 +1,12 @@
+#pragma once
+
 #include <cassert>
 #include <memory>
 #include <cstdint>
 #include <functional>
+#ifndef _WIN32
 #include <netinet/in.h>
+#endif
 
 #include "driverlog.h"
 #include "openvr_driver.h"
@@ -12,7 +16,13 @@ class BaseReader {
  public:
   // Should be used to setup the serial port with the necessary paths
   BaseReader() {};
+  virtual ~BaseReader() = default;
 
+#ifdef _WIN32
+  virtual void Read(
+      const std::function<void(const vr::DriverPose_t&, uint32_t)>& right_pose_update_cb,
+      const std::function<void(const vr::DriverPose_t&, uint32_t)>& left_pose_update_cb) = 0;
+#else
   void Read(const std::function<void(const vr::DriverPose_t&,
                                      uint32_t)>& right_pose_update_cb,
             const std::function<void(const vr::DriverPose_t&,
@@ -36,8 +46,8 @@ class BaseReader {
     }
   };
 
-  // factory pattern
-  static std::unique_ptr<BaseReader> create(const char* path);
-
   int fd;
+#endif
+
+  static std::unique_ptr<BaseReader> create(const char* path);
 };
