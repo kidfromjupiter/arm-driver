@@ -1,80 +1,64 @@
 #include "windows_reader.h"
 
+WindowsReader::WindowsReader() : BaseReader() {
+  ret = WSAStartup(MAKEWORD(2, 2), &data);
+  if (ret != 0)
+    throw std::system_error(WSAGetLastError(), std::system_category(),
+                            "WSAStartup Failed");
 
+  s = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
+  if (s == INVALID_SOCKET)
+    throw std::system_error(WSAGetLastError(), std::system_category(),
+                            "Error opening socket");
 
+  add.sin_family = AF_INET;
+  add.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+  add.sin_port = htons(50000);
 
-WindowsReader::WindowsReader():BaseReader(){
-    
-
-    ret = WSAStartup(MAKEWORD(2, 2), &data);
-    if (ret != 0)
-        throw std::system_error(WSAGetLastError(), std::system_category(), "WSAStartup Failed");
-
-    
-
-    s = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
-    if (s == INVALID_SOCKET)
-            throw std::system_error(WSAGetLastError(), std::system_category(), "Error opening socket");
-
-
-    add.sin_family = AF_INET;
-    add.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-    add.sin_port = htons(50000);
-
-    ret = bind(s, reinterpret_cast<SOCKADDR *>(&add), sizeof(add));
-    if (ret < 0)
-        throw std::system_error(WSAGetLastError(), std::system_category(), "Bind failed");
-
-
-
-    
-    
-
+  ret = bind(s, reinterpret_cast<SOCKADDR*>(&add), sizeof(add));
+  if (ret < 0)
+    throw std::system_error(WSAGetLastError(), std::system_category(),
+                            "Bind failed");
 }
 
-
-
 void WindowsReader::Read(
-    const std::function<void(const vr::DriverPose_t&, uint32_t)>& right_pose_update_cb,
-    const std::function<void(const vr::DriverPose_t&, uint32_t)>& left_pose_update_cb
-    
+    const std::function<void(const vr::DriverPose_t&, uint32_t)>&
+        right_pose_update_cb,
+    const std::function<void(const vr::DriverPose_t&, uint32_t)>&
+        left_pose_update_cb
+
 ) {
-        
-    char buffer[33];
-    
-    while (true) {
-        packet_format_t packet;
-        int ret = recvfrom(s, buffer, 33, 0,  nullptr, nullptr);
-        if (ret < 0)
-            throw std::system_error(WSAGetLastError(), std::system_category(), "recvfrom failed");
-        
+  char buffer[33];
 
-        if (ret != 33) {
-            continue ;
-        }
+  while (true) {
+    packet_format_t packet;
+    int ret = recvfrom(s, buffer, 33, 0, nullptr, nullptr);
+    if (ret < 0)
+      throw std::system_error(WSAGetLastError(), std::system_category(),
+                              "recvfrom failed");
 
-        std::memcpy(&packet,buffer, sizeof(packet_format_t));
-            
-        
-        if (packet.side == 0){
-            vr::DriverPose_t pose {
-                .qWorldFromDriverRotation = {1,0,0,0},
-                .qDriverFromHeadRotation = {1,0,0,0},
-                .vecPosition = {packet.x, packet.y, packet.z},
-                .qRotation = {packet.qw, packet.qx,packet.qy,packet.qz},
-                .result = vr::TrackingResult_Running_OK,
-                .poseIsValid = true,
-                .deviceIsConnected = true,
+    if (ret != 33) {
+      continue;
+    }
 
-            };
-            right_pose_update_cb(pose, sizeof(pose));
-        }
-  
-      
+    std::memcpy(&packet, buffer, sizeof(packet_format_t));
+
+    if (packet.side == 0) {
+      vr::DriverPose_t pose{
+          .qWorldFromDriverRotation = {1, 0, 0, 0},
+          .qDriverFromHeadRotation = {1, 0, 0, 0},
+          .vecPosition = {packet.x, packet.y, packet.z},
+          .qRotation = {packet.qw, packet.qx, packet.qy, packet.qz},
+          .result = vr::TrackingResult_Running_OK,
+          .poseIsValid = true,
+          .deviceIsConnected = true,
+
+      };
+      right_pose_update_cb(pose, sizeof(pose));
     }
   }
+}
 
-
-std::unique_ptr<BaseReader> BaseReader::create(const char* path){
-    return std::make_unique<WindowsReader>();
+std::unique_ptr<BaseReader> BaseReader::create(const char* path) {
+  return std::make_unique<WindowsReader>();
 }
