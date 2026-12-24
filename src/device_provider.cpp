@@ -32,13 +32,13 @@ vr::EVRInitError DeviceProvider::Init(vr::IVRDriverContext* pDriverContext) {
   reader_ = BaseReader::create(serial);
   pose_update_thread_ = std::thread([this]() {
     reader_->Read(
-        [this](const vr::DriverPose_t& pose, uint32_t size) {
+        [this](const vr::DriverPose_t& pose, uint32_t size, bool pressed) {
           assert(right_controller_device_ != nullptr);
-          right_controller_device_->PoseUpdateCallback(pose, size);
+          right_controller_device_->PoseUpdateCallback(pose, size, pressed);
         },
-        [this](const vr::DriverPose_t& pose, uint32_t size) {
+        [this](const vr::DriverPose_t& pose, uint32_t size, bool pressed) {
           assert(right_controller_device_ != nullptr);
-          left_controller_device_->PoseUpdateCallback(pose, size);
+          left_controller_device_->PoseUpdateCallback(pose, size, pressed);
         });
   });
   // Now we need to tell vrserver about our controllers.

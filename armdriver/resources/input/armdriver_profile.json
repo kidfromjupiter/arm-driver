@@ -5,6 +5,7 @@
   "resource_root": "armdriver",
   "input_bindingui_mode": "controller_handed",
   "input_source": {
+      "/input/trigger": { "type": "trigger", "click": true, "value": false },
       "/pose/raw": { "type": "pose" },
       "/pose/tip": { "type": "pose" }
   },

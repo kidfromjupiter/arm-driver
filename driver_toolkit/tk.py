@@ -49,6 +49,7 @@ class ArmApp:
         self.banner_dirty = threading.Event()
         self.relay_stop = None
         self.connected = False
+        self.last_packet_at = None
 
         # button debouncing
         self.last_btn_seen_at = 0.0
@@ -91,6 +92,11 @@ class ArmApp:
 
         self.status_lbl = tk.Label(top, text="Disconnected", bg="#181b22", fg="#94a3b8")
         self.status_lbl.pack(side="left", padx=8)
+
+        self.packet_age_lbl = tk.Label(
+            top, text="Last packet: --", bg="#181b22", fg="#94a3b8"
+        )
+        self.packet_age_lbl.pack(side="left", padx=8)
 
         self.bend_lbl = tk.Label(
             top,
@@ -177,13 +183,28 @@ class ArmApp:
                     last = newest
                     now = time.monotonic()
                     pressed = bool(newest.packet.button_pressed)
+                    was_trigger = self.pending_trigger
                     if pressed and not self.btn_is_down:
                         self.btn_is_down = True
-                        if now - self.last_btn_trigger_at > 0.45:
+                        interval = now - self.last_btn_trigger_at
+                        if self.cal_step in (0, 4) and interval >= 0.04:
+                            self.last_btn_trigger_at = now
+                            if interval <= 0.45:
+                                self._calibrate_stage(newest)
+                            else:
+                                self.pending_trigger = self.cal_complete
+                        elif interval > 0.45:
                             self.last_btn_trigger_at = now
                             self._calibrate_stage(newest)
+                            if self.cal_complete:
+                                self.last_btn_trigger_at = 0.0
                     elif not pressed:
                         self.btn_is_down = False
+                        self.pending_trigger = False
+
+                    if was_trigger != self.pending_trigger:
+                        self._relay(newest)
+                        last = None
 
                 try:
                     newest = reader.q.get_nowait()
@@ -287,6 +308,7 @@ class ArmApp:
             qx=qx,
             qy=qy,
             qz=qz,
+            button_pressed=self.pending_trigger,
         )
 
         try:
@@ -347,6 +369,7 @@ class ArmApp:
         self.banner_dirty.set()
 
     def _packet_callback(self, packet):
+        self.last_packet_at = time.monotonic()
         self.gui_q.put(packet)
 
     def _connect(self):
@@ -371,9 +394,11 @@ class ArmApp:
             self.cal_complete = False
             self.calibration = ()
             self.quats = [[], [], []]
+            self.last_packet_at = None
             self.cal_step = 0
             self.btn_is_down = False
             self.last_btn_trigger_at = 0.0
+            self.pending_trigger = False
             self.banner_dirty.set()
 
             self.conn_btn.configure(text="Connect", bg="#16a34a")
@@ -381,6 +406,12 @@ class ArmApp:
             self.connected = False
 
     def _update(self, _):
+        if self.last_packet_at is None:
+            self.packet_age_lbl.configure(text="Last packet: --")
+        else:
+            age = max(0.0, time.monotonic() - self.last_packet_at)
+            self.packet_age_lbl.configure(text=f"Last packet: {age:.2f}s ago")
+
         if self.banner_dirty.is_set():
             self.banner_dirty.clear()
             self._update_cal_banner()
@@ -416,7 +447,7 @@ class ArmApp:
     def _update_cal_banner(self):
         msgs = {
             0: (
-                "Press the button to start three-pose calibration with the IMUs mounted.",
+                "Double press the button to start three-pose calibration with the IMUs mounted.",
                 "#1e293b",
                 "#94a3b8",
             ),
@@ -436,7 +467,7 @@ class ArmApp:
                 "#fde68a",
             ),
             4: (
-                "CALIBRATED. Press the button to recalibrate.",
+                "CALIBRATED. Double press the button to recalibrate.",
                 "#14532d",
                 "#86efac",
             ),

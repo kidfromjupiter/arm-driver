@@ -46,7 +46,7 @@ class ArmControllerDeviceDriver : public vr::ITrackedDeviceServerDriver {
   const std::string& GetSerialNumber();
 
   void PoseUpdateCallback(const vr::DriverPose_t& newPose,
-                          uint32_t unPoseStructSize);
+                          uint32_t unPoseStructSize, bool pressed);
 
  private:
   std::atomic<vr::TrackedDeviceIndex_t> controller_index_;

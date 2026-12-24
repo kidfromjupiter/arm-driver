@@ -22,6 +22,7 @@ typedef struct {
   float qx;
   float qy;
   float qz;
+  uint8_t button_pressed;
 } packet_format_t;
 
 int main() {

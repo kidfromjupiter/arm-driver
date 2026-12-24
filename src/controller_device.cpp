@@ -35,7 +35,6 @@ ArmControllerDeviceDriver::ArmControllerDeviceDriver(
 
 vr::EVRInitError ArmControllerDeviceDriver::Activate( uint32_t unObjectId )
 {
-  is_active_ = true;
   controller_index_ = unObjectId;
 
   //Created a container to store the VR properties (Cuz this is how openvr retards do)
@@ -58,6 +57,9 @@ vr::EVRInitError ArmControllerDeviceDriver::Activate( uint32_t unObjectId )
 
   vr::VRProperties()->SetStringProperty(container, vr::Prop_RenderModelName_String, "{armdriver}/armdriver");
 
+  if (vr::VRDriverInput()->CreateBooleanComponent(container, "/input/trigger/click", &input_handles_[button]) != vr::VRInputError_None)
+    return vr::VRInitError_Driver_Unknown;
+  is_active_ = true;
   return vr::VRInitError_None;
 }
 
@@ -80,6 +82,7 @@ void ArmControllerDeviceDriver::EnterStandby()
 
 void ArmControllerDeviceDriver::Deactivate()
 {
+  is_active_ = false;
   controller_index_ = vr::k_unTrackedDeviceIndexInvalid;
   
 }
@@ -106,9 +109,10 @@ vr::DriverPose_t ArmControllerDeviceDriver::GetPose()
 }
 
 
-void ArmControllerDeviceDriver::PoseUpdateCallback(const vr::DriverPose_t & newPose, uint32_t unPoseStructSize )
+void ArmControllerDeviceDriver::PoseUpdateCallback(const vr::DriverPose_t & newPose, uint32_t unPoseStructSize, bool pressed )
 {
   if (is_active_){
+    vr::VRDriverInput()->UpdateBooleanComponent(input_handles_[button], pressed, 0);
 
 		vr::VRServerDriverHost()->TrackedDevicePoseUpdated( controller_index_, newPose, unPoseStructSize);
   }

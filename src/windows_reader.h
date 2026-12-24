@@ -11,9 +11,9 @@
 class WindowsReader final : public BaseReader {
  public:
   WindowsReader();
-  void Read(const std::function<void(const vr::DriverPose_t&, uint32_t)>&
+  void Read(const std::function<void(const vr::DriverPose_t&, uint32_t, bool)>&
                 right_pose_update_cb,
-            const std::function<void(const vr::DriverPose_t&, uint32_t)>&
+            const std::function<void(const vr::DriverPose_t&, uint32_t, bool)>&
                 left_pose_update_cb) override;
 
   ~WindowsReader() {

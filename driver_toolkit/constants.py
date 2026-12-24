@@ -46,5 +46,5 @@ class packet(ct.Structure):
         ("qx", ct.c_float),
         ("qy", ct.c_float),
         ("qz", ct.c_float),
-
+        ("button_pressed", ct.c_uint8),
     )

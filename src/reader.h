@@ -20,16 +20,16 @@ class BaseReader {
 
 #ifdef _WIN32
   virtual void Read(
-      const std::function<void(const vr::DriverPose_t&, uint32_t)>& right_pose_update_cb,
-      const std::function<void(const vr::DriverPose_t&, uint32_t)>& left_pose_update_cb) = 0;
+      const std::function<void(const vr::DriverPose_t&, uint32_t, bool)>& right_pose_update_cb,
+      const std::function<void(const vr::DriverPose_t&, uint32_t, bool)>& left_pose_update_cb) = 0;
 #else
   void Read(const std::function<void(const vr::DriverPose_t&,
-                                     uint32_t)>& right_pose_update_cb,
+                                     uint32_t, bool)>& right_pose_update_cb,
             const std::function<void(const vr::DriverPose_t&,
-                                     uint32_t)>& left_pose_update_cb) {
+                                     uint32_t, bool)>& left_pose_update_cb) {
     while (true) {
       packet_format_t packet;
-      recv(fd, &packet, sizeof(packet), 0);
+      if (recv(fd, &packet, sizeof(packet), MSG_TRUNC) != sizeof(packet)) continue;
       if (packet.side == 0){
         vr::DriverPose_t pose {
             .qWorldFromDriverRotation = {1,0,0,0},
@@ -41,7 +41,7 @@ class BaseReader {
             .deviceIsConnected = true,
             
         };
-        right_pose_update_cb(pose, sizeof(pose));
+        right_pose_update_cb(pose, sizeof(pose), packet.button_pressed != 0);
       }
     }
   };

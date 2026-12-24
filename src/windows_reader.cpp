@@ -22,22 +22,22 @@ WindowsReader::WindowsReader() : BaseReader() {
 }
 
 void WindowsReader::Read(
-    const std::function<void(const vr::DriverPose_t&, uint32_t)>&
+    const std::function<void(const vr::DriverPose_t&, uint32_t, bool)>&
         right_pose_update_cb,
-    const std::function<void(const vr::DriverPose_t&, uint32_t)>&
+    const std::function<void(const vr::DriverPose_t&, uint32_t, bool)>&
         left_pose_update_cb
 
 ) {
-  char buffer[33];
+  char buffer[sizeof(packet_format_t)];
 
   while (true) {
     packet_format_t packet;
-    int ret = recvfrom(s, buffer, 33, 0, nullptr, nullptr);
+    int ret = recvfrom(s, buffer, sizeof(packet_format_t), 0, nullptr, nullptr);
     if (ret < 0)
       throw std::system_error(WSAGetLastError(), std::system_category(),
                               "recvfrom failed");
 
-    if (ret != 33) {
+    if (ret != sizeof(packet_format_t)) {
       continue;
     }
 
@@ -54,7 +54,7 @@ void WindowsReader::Read(
           .deviceIsConnected = true,
 
       };
-      right_pose_update_cb(pose, sizeof(pose));
+      right_pose_update_cb(pose, sizeof(pose), packet.button_pressed != 0);
     }
   }
 }
